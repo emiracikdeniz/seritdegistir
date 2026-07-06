@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Şerit Değiştir - İstanbul Traffic Efsanesi</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <!-- ================= ANA MENÜ EKRANI ================= -->
+        <div id="main-menu" class="menu-screen">
+            <h1 class="game-title">ŞERİT DEĞİŞTİR</h1>
+            <p class="game-subtitle">İstanbul Yollarında Hayatta Kal!</p>
+            
+            <div class="stats-overview">
+                <span id="menu-total-points">TOPLAM PUAN: 0</span>
+            </div>
+
+            <div class="menu-buttons">
+                <button class="btn play-btn" id="nav-play-btn">OYNA</button>
+                <button class="btn garage-btn" id="nav-garage-btn">GARAJ & SEVİYE</button>
+                <button class="btn gallery-btn" id="nav-gallery-btn">GALERİ (ARABA AL)</button>
+            </div>
+        </div>
+
+        <!-- ================= GALERİ EKRANI (ARABA SATIN ALMA) ================= -->
+        <div id="gallery-screen" class="menu-screen hidden">
+            <h2>ARABA GALERİSİ</h2>
+            <div class="stats-overview"><span class="current-points-display">PUAN: 0</span></div>
+            
+            <div class="car-list" id="gallery-car-list">
+                <!-- Arabalar JavaScript ile dinamik olarak listelenecek -->
+            </div>
+            
+            <button class="btn back-btn" id="back-from-gallery">ANA MENÜYE DÖN</button>
+        </div>
+
+        <!-- ================= GARAJ EKRANI (SEVİYE ATLATMA) ================= -->
+        <div id="garage-screen" class="menu-screen hidden">
+            <h2>GARAJINIZ</h2>
+            <div class="stats-overview"><span class="current-points-display">PUAN: 0</span></div>
+            
+            <div id="active-car-preview">
+                <p>Şu An Seçili Araç:</p>
+                <h3 id="preview-car-name">Tofaş</h3>
+                <div id="preview-car-visual"></div>
+                <p id="preview-car-level">Seviye: 1</p>
+                <button class="btn upgrade-btn" id="upgrade-car-btn">SEVİYE ATLAT (50 Puan)</button>
+            </div>
+            
+            <button class="btn back-btn" id="back-from-garage">ANA MENÜYE DÖN</button>
+        </div>
+
+        <!-- ================= OYUN İÇİ AKTİF EKRAN ================= -->
+        <div id="gameplay-screen" class="hidden">
+            <!-- Sonsuz Akan Yol -->
+            <div id="background-road">
+                <div class="lane-line left-line" style="top: 0%;"></div>
+                <div class="lane-line left-line" style="top: 33.33%;"></div>
+                <div class="lane-line left-line" style="top: 66.66%;"></div>
+                <div class="lane-line right-line" style="top: 0%;"></div>
+                <div class="lane-line right-line" style="top: 33.33%;"></div>
+                <div class="lane-line right-line" style="top: 66.66%;"></div>
+            </div>
+            <div class="road-border left-border"></div>
+            <div class="road-border right-border"></div>
+
+            <!-- Oyuncu Arabası -->
+            <div id="player-car">
+                <div class="car-stripes"></div>
+            </div>
+
+            <!-- Magandalar ve Diğer Araçlar -->
+            <div id="traffic-container"></div>
+
+            <!-- Oyun İçi Göstergeler (HUD) -->
+            <div id="hud-layer">
+                <div class="hud-box" id="hud-score">SKOR: 0</div>
+                <div id="fuel-wrapper">
+                    <span style="font-size: 11px; font-weight: bold; color: #f1c40f;">BENZİN</span>
+                    <div id="fuel-bar-container">
+                        <div id="fuel-bar"></div>
+                    </div>
+                </div>
+                <div class="hud-box" id="hud-time">SÜRE: 00:00</div>
+            </div>
+
+            <!-- Dokunma/Tıklama Kontrol Alanları -->
+            <div id="left-control-zone" class="control-touch"></div>
+            <div id="right-control-zone" class="control-touch"></div>
+        </div>
+
+        <!-- ================= OYUN BİTTİ (KAZA) EKRANI ================= -->
+        <div id="game-over-screen" class="menu-screen hidden">
+            <h1 class="crash-title">KAZA YAPMA!</h1>
+            <p id="final-score">Bu Tur Kazanılan Skor: 0</p>
+            <p style="color: #aaa; font-size: 13px; margin: 15px 0;">Magandalar yolunu kesti veya benzinin bitti!</p>
+            <button class="btn play-btn" id="restart-game-btn">YENİDEN DENE</button>
+            <button class="btn back-btn" id="menu-game-btn">ANA MENÜ</button>
+        </div>
+
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
