@@ -2,39 +2,168 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Şerit Değiştir - İstanbul Traffic Efsanesi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Şerit Değiştir - İstanbul Traffic Efsanesi v2.0</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+    <!-- Ana Oyun Çerçevesi -->
     <div id="game-container">
         
         <!-- ================= ANA MENÜ EKRANI ================= -->
         <div id="main-menu" class="menu-screen">
-            <h1 class="game-title">ŞERİT DEĞİŞTİR</h1>
-            <p class="game-subtitle">İstanbul Yollarında Hayatta Kal!</p>
+            <div class="menu-header">
+                <h1 class="game-title">ŞERİT DEĞİŞTİR</h1>
+                <p class="game-subtitle">İstanbul Yollarında Hayatta Kal!</p>
+            </div>
             
+            <!-- Profil ve Puan Detay Özet Alanı -->
             <div class="stats-overview">
-                <span id="menu-total-points">TOPLAM PUAN: 0</span>
+                <div id="menu-total-points">TOPLAM PUAN: 0</div>
             </div>
 
+            <!-- Menü Seçenekleri -->
             <div class="menu-buttons">
-                <button class="btn play-btn" id="nav-play-btn">OYNA</button>
-                <button class="btn garage-btn" id="nav-garage-btn">GARAJ & SEVİYE</button>
-                <button class="btn gallery-btn" id="nav-gallery-btn">GALERİ (ARABA AL)</button>
+                <button class="btn play-btn" id="nav-play-btn">
+                    <span class="btn-text">İSTANBUL'DA SÜR (OYNA)</span>
+                </button>
+                <button class="btn garage-btn" id="nav-garage-btn">
+                    <span class="btn-text">GARAJ & MODİFİYE</span>
+                </button>
+                <button class="btn gallery-btn" id="nav-gallery-btn">
+                    <span class="btn-text">ARABA GALERİSİ</span>
+                </button>
+            </div>
+
+            <!-- Küçük Oyun Bilgisi -->
+            <div class="menu-footer-tips">
+                <p>Taktik: Kırmızı magandalara arkadan veya yandan çarparak benzini kap, masum sürücülerden uzak dur!</p>
             </div>
         </div>
 
         <!-- ================= GALERİ EKRANI (ARABA SATIN ALMA) ================= -->
         <div id="gallery-screen" class="menu-screen hidden">
-            <h2>ARABA GALERİSİ</h2>
-            <div class="stats-overview"><span class="current-points-display">PUAN: 0</span></div>
-            
-            <div class="car-list" id="gallery-car-list">
-                <!-- Arabalar JavaScript ile dinamik olarak listelenecek -->
+            <div class="screen-header">
+                <h2>OTO GALERİ</h2>
+                <p class="screen-subtitle">Yeni araçlar satın al veya aktif aracını seç</p>
             </div>
             
+            <div class="stats-overview">
+                <span class="current-points-display">CÜZDAN: 0 PUAN</span>
+            </div>
+            
+            <!-- Dinamik Araç Listesinin Geleceği Geniş Alan -->
+            <div class="car-list" id="gallery-car-list">
+                <!-- Arabalar JavaScript tarafından buraya çok detaylı dökülecek -->
+            </div>
+            
+            <button class="btn back-btn" id="back-from-gallery">ANA MENÜYE DÖN</button>
+        </div>
+
+        <!-- ================= GARAJ EKRANI (SEVİYE ATLATMA) ================= -->
+        <div id="garage-screen" class="menu-screen hidden">
+            <div class="screen-header">
+                <h2>MODİFİYE ATÖLYESİ</h2>
+                <p class="screen-subtitle">Aracına seviye atlatarak neon parlama animasyonunu aç!</p>
+            </div>
+            
+            <div class="stats-overview">
+                <span class="current-points-display">CÜZDAN: 0 PUAN</span>
+            </div>
+            
+            <!-- Gelişmiş Detaylı Önizleme Alanı -->
+            <div id="active-car-preview">
+                <p class="preview-label">Mevcut Seçili İstanbul Canavarı:</p>
+                <h3 id="preview-car-name">Tofaş</h3>
+                
+                <!-- Siyah şeritli araba görsel simülasyonu -->
+                <div id="preview-car-visual">
+                    <div class="car-stripes"></div>
+                </div>
+                
+                <p id="preview-car-level">Seviye: 1 / 5</p>
+                
+                <!-- Geliştirme Butonu -->
+                <button class="btn upgrade-btn" id="upgrade-car-btn">SEVİYE ATLAT</button>
+            </div>
+            
+            <button class="btn back-btn" id="back-from-garage">ANA MENÜYE DÖN</button>
+        </div>
+
+        <!-- ================= OYUN İÇİ AKTİF EKRAN (GAMEPLAY) ================= -->
+        <div id="gameplay-screen" class="hidden">
+            
+            <!-- Sonsuz Akan İstanbul Asfaltı -->
+            <div id="background-road">
+                <!-- Sol Şerit Çizgileri -->
+                <div class="lane-line left-line" style="top: 0%;"></div>
+                <div class="lane-line left-line" style="top: 25%;"></div>
+                <div class="lane-line left-line" style="top: 50%;"></div>
+                <div class="lane-line left-line" style="top: 75%;"></div>
+                
+                <!-- Sağ Şerit Çizgileri -->
+                <div class="lane-line right-line" style="top: 0%;"></div>
+                <div class="lane-line right-line" style="top: 25%;"></div>
+                <div class="lane-line right-line" style="top: 50%;"></div>
+                <div class="lane-line right-line" style="top: 75%;"></div>
+            </div>
+            
+            <!-- Yol Kenarı Korkulukları/Bariyerler -->
+            <div class="road-border left-border"></div>
+            <div class="road-border right-border"></div>
+
+            <!-- Oyuncu Arabası ve Siyah Şeritleri -->
+            <div id="player-car">
+                <div class="car-stripes"></div>
+            </div>
+
+            <!-- Yapay Zekalı Araçlar ve Magandaların Doğacağı Konteyner -->
+            <div id="traffic-container"></div>
+
+            <!-- Üst Gösterge Paneli (HUD) -->
+            <div id="hud-layer">
+                <div class="hud-box" id="hud-score">SKOR: 0</div>
+                
+                <!-- Gelişmiş Benzin Göstergesi -->
+                <div id="fuel-wrapper">
+                    <span class="fuel-title">YAKIT DEPOSU</span>
+                    <div id="fuel-bar-container">
+                        <div id="fuel-bar"></div>
+                    </div>
+                </div>
+                
+                <div class="hud-box" id="hud-time">SÜRE: 00:00</div>
+            </div>
+
+            <!-- Tam Ekran Dokunmatik Kontrol Bölgesi (Görünmez Butonlar) -->
+            <div id="left-control-zone" class="control-touch"></div>
+            <div id="right-control-zone" class="control-touch"></div>
+        </div>
+
+        <!-- ================= OYUN BİTTİ (KAZA) EKRANI ================= -->
+        <div id="game-over-screen" class="menu-screen hidden">
+            <div class="game-over-header">
+                <h1 class="crash-title">E-5'TE KAZA!</h1>
+                <p class="crash-subtitle">Yolculuk sona erdi...</p>
+            </div>
+            
+            <div class="game-over-stats">
+                <p id="final-score">Bu Tur Kazanılan Puan: 0</p>
+            </div>
+            
+            <div class="menu-buttons" style="margin-top: 20px;">
+                <button class="btn play-btn" id="restart-game-btn">GAZLA (YENİDEN DENE)</button>
+                <button class="btn back-btn" id="menu-game-btn" style="width: 100%; margin-top: 0;">ANA MENÜYE DÖN</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- JavaScript Dosyamızın Bağlantısı -->
+    <script src="game.js"></script>
+</body>
+</html>            
             <button class="btn back-btn" id="back-from-gallery">ANA MENÜYE DÖN</button>
         </div>
 
