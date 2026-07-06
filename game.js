@@ -1,323 +1,437 @@
-// ================= OYUN VERİLERİ VE ARABA LİSTESİ =================
+// ============================================================================
+// ŞERİT DEĞİŞTİR - GELİŞMİŞ İSTANBUL TRAFİK MOTORU (v2.0)
+// ============================================================================
+
+// ================= Gelişmiş Araba Veritabanı ve Seviye Özellikleri =================
 const CAR_DATABASE = [
-    { id: 'tofas', name: 'Tofaş', price: 0, color: '#2ecc71', speedBonus: 0 },
-    { id: 'sahin', name: 'Şahin', price: 50, color: '#f39c12', speedBonus: 0.5 },
-    { id: 'kartal', name: 'Kartal', price: 70, color: '#95a5a6', speedBonus: 0.8 },
-    { id: 'egea', name: 'Egea', price: 100, color: '#3498db', speedBonus: 1.2 },
-    { id: 'megane', name: 'Megane', price: 150, color: '#9b59b6', speedBonus: 1.8 },
-    { id: 'motorsiklet', name: 'Motorsiklet', price: 500, color: '#e67e22', speedBonus: 3.0 },
-    { id: 'togg', name: 'Togg', price: 1000, color: '#00ced1', speedBonus: 4.0 },
-    { id: 'tir', name: 'Tır', price: 1500, color: '#1abc9c', speedBonus: 2.5 }
+    { id: 'tofas', name: 'Tofaş', price: 0, color: '#2ecc71', baseSpeed: 5, handling: 0.15, fuelCapacity: 100 },
+    { id: 'sahin', name: 'Şahin', price: 50, color: '#f39c12', baseSpeed: 5.5, handling: 0.14, fuelCapacity: 105 },
+    { id: 'kartal', name: 'Kartal', price: 70, color: '#95a5a6', baseSpeed: 5.2, handling: 0.12, fuelCapacity: 120 },
+    { id: 'egea', name: 'Egea', price: 100, color: '#3498db', baseSpeed: 6.0, handling: 0.10, fuelCapacity: 110 },
+    { id: 'megane', name: 'Megane', price: 150, color: '#9b59b6', baseSpeed: 6.5, handling: 0.09, fuelCapacity: 115 },
+    { id: 'motorsiklet', name: 'Motorsiklet', price: 500, color: '#e67e22', baseSpeed: 8.0, handling: 0.05, fuelCapacity: 80 },
+    { id: 'togg', name: 'Togg', price: 1000, color: '#00ced1', baseSpeed: 7.5, handling: 0.07, fuelCapacity: 140 },
+    { id: 'tir', name: 'Tır', price: 1500, color: '#1abc9c', baseSpeed: 4.5, handling: 0.20, fuelCapacity: 200 }
 ];
 
-// Kalıcı Durum (Kullanıcı Verileri - Tarayıcı Hafızası)
+// Kullanıcı Kayıt Durumu Mimarisi
 let userState = {
     totalPoints: 0,
     ownedCars: ['tofas'],
     activeCar: 'tofas',
-    carLevels: { tofas: 1, sahin: 1, kartal: 1, egea: 1, megane: 1, motorsiklet: 1, togg: 1, tir: 1 }
+    carLevels: { tofas: 1, sahin: 1, kartal: 1, egea: 1, megane: 1, motorsiklet: 1, togg: 1, tir: 1 },
+    highScore: 0,
+    stats: { totalGames: 0, totalMagandasSmashed: 0, totalFuelCollected: 0 }
 };
 
-// Yerel hafızadan yükleme yap
-if (localStorage.getItem('serit_degistir_save')) {
-    userState = JSON.parse(localStorage.getItem('serit_degistir_save'));
+// Yerel Depolama Entegrasyonu (Save-Load)
+function loadGameData() {
+    try {
+        const savedData = localStorage.getItem('serit_degistir_save_v2');
+        if (savedData) {
+            const parsed = JSON.parse(savedData);
+            userState = { ...userState, ...parsed }; // Yeni alanlar eklenirse ezilmesin diye merge
+        }
+    } catch (e) {
+        console.error("Kayıt yüklenirken hata oluştu, sıfırdan başlanıyor.", e);
+    }
 }
 
-function saveGame() {
-    localStorage.setItem('serit_degistir_save', JSON.stringify(userState));
+function saveGameData() {
+    localStorage.setItem('serit_degistir_save_v2', JSON.stringify(userState));
 }
 
-// ================= AKTİF OYUN DEĞİŞKENLERİ =================
-let gameActive = false;
-let currentLane = 1; // 0: Sol, 1: Orta, 2: Sağ
-const lanePositions = ['calc(16.66% - 28px)', 'calc(50% - 28px)', 'calc(83.33% - 28px)'];
-
-let score = 0;
-let fuel = 100;
-let startTime = 0;
-let gameSpeed = 5;
-let traffic = [];
-let spawnTimer = 0;
-let gameLoopId = null;
-
-// ================= DOM ELEMENTLERİ =================
-const screens = {
-    mainMenu: document.getElementById('main-menu'),
-    gallery: document.getElementById('gallery-screen'),
-    garage: document.getElementById('garage-screen'),
-    gameplay: document.getElementById('gameplay-screen'),
-    gameOver: document.getElementById('game-over-screen')
+// ================= Aktif Oyun Fiziği ve Durum Yönetimi =================
+let gameEngine = {
+    active: false,
+    currentLane: 1,
+    targetLeft: 0,
+    currentLeft: 0,
+    score: 0,
+    fuel: 100,
+    maxFuel: 100,
+    speed: 5,
+    maxSpeed: 15,
+    acceleration: 0.0005,
+    distance: 0,
+    spawnRate: 90, // Kare cinsinden yeni araç gelme sıklığı
+    difficultyMultiplier: 1.0,
+    timers: { gameLoop: null, spawn: 0, seconds: 0 }
 };
 
-// UI Güncelleme Elemanları
-const menuTotalPoints = document.getElementById('menu-total-points');
-const hudScore = document.getElementById('hud-score');
-const hudTime = document.getElementById('hud-time');
-const fuelBar = document.getElementById('fuel-bar');
-const playerCar = document.getElementById('player-car');
-const trafficContainer = document.getElementById('traffic-container');
+let trafficLayer = [];
+const laneWidthPercentage = 33.33;
+const containerWidth = 450; // Standart simüle mobil genişlik
 
-// ================= EKRAN GEÇİŞLERİ VE YÖNLENDİRME =================
-function showScreen(screenKey) {
-    Object.keys(screens).forEach(key => {
-        if (key === screenKey) screens[key].classList.remove('hidden');
-        else screens[key].classList.add('hidden');
+// ================= DOM Elemanları Yönetimi =================
+const DOM = {
+    screens: {
+        mainMenu: document.getElementById('main-menu'),
+        gallery: document.getElementById('gallery-screen'),
+        garage: document.getElementById('garage-screen'),
+        gameplay: document.getElementById('gameplay-screen'),
+        gameOver: document.getElementById('game-over-screen')
+    },
+    menuPoints: document.getElementById('menu-total-points'),
+    hud: {
+        score: document.getElementById('hud-score'),
+        time: document.getElementById('hud-time'),
+        fuelBar: document.getElementById('fuel-bar')
+    },
+    player: document.getElementById('player-car'),
+    trafficContainer: document.getElementById('traffic-container'),
+    preview: {
+        name: document.getElementById('preview-car-name'),
+        level: document.getElementById('preview-car-level'),
+        visual: document.getElementById('preview-car-visual'),
+        upgradeBtn: document.getElementById('upgrade-car-btn')
+    }
+};
+
+// ================= Arayüz Geçiş Mantığı =================
+function switchDisplay(targetKey) {
+    Object.keys(DOM.screens).forEach(key => {
+        if (key === targetKey) {
+            DOM.screens[key].classList.remove('hidden');
+        } else {
+            DOM.screens[key].classList.add('hidden');
+        }
     });
-    updatePointsDisplays();
+    refreshUIElements();
 }
 
-function updatePointsDisplays() {
-    menuTotalPoints.innerText = `TOPLAM PUAN: ${userState.totalPoints}`;
+function refreshUIElements() {
+    DOM.menuPoints.innerText = `TOPLAM PUAN: ${userState.totalPoints} | EN YÜKSEK: ${userState.highScore || 0}`;
     document.querySelectorAll('.current-points-display').forEach(el => {
-        el.innerText = `PUAN: ${userState.totalPoints}`;
+        el.innerText = `CÜZDAN: ${userState.totalPoints} PUAN`;
     });
 }
 
-// Navigasyon Tetikleyicileri
-document.getElementById('nav-play-btn').addEventListener('click', () => { initGame(); showScreen('gameplay'); });
-document.getElementById('nav-gallery-btn').addEventListener('click', () => { renderGallery(); showScreen('gallery'); });
-document.getElementById('nav-garage-btn').addEventListener('click', () => { renderGarage(); showScreen('garage'); });
-document.getElementById('back-from-gallery').addEventListener('click', () => showScreen('mainMenu'));
-document.getElementById('back-from-garage').addEventListener('click', () => showScreen('mainMenu'));
-document.getElementById('menu-game-btn').addEventListener('click', () => showScreen('mainMenu'));
-document.getElementById('restart-game-btn').addEventListener('click', () => { initGame(); showScreen('gameplay'); });
-
-// ================= GALERİ SİSTEMİ =================
-function renderGallery() {
-    const listContainer = document.getElementById('gallery-car-list');
-    listContainer.innerHTML = '';
+// ================= Dinamik Galeri Ekranı Modülü =================
+function renderGalleryView() {
+    const galleryContainer = document.getElementById('gallery-car-list');
+    if (!galleryContainer) return;
+    galleryContainer.innerHTML = '';
 
     CAR_DATABASE.forEach(car => {
-        const isOwned = userState.ownedCars.includes(car.id);
-        const item = document.createElement('div');
-        item.className = `car-item ${isOwned ? 'owned' : ''}`;
+        const hasCar = userState.ownedCars.includes(car.id);
+        const card = document.createElement('div');
+        card.className = `car-item ${hasCar ? 'owned' : ''}`;
         
-        item.innerHTML = `
-            <div>
-                <strong>${car.name}</strong><br>
-                <span style="font-size:12px; color:#aaa;">${isOwned ? 'Satın Alındı' : car.price + ' Puan'}</span>
+        card.innerHTML = `
+            <div class="car-info-block">
+                <span class="car-model-title">${car.name}</span>
+                <span class="car-meta-desc">${hasCar ? 'Garajınızda Hazır' : 'Fiyat: ' + car.price + ' Puan'}</span>
+                <div class="mini-spec-bar">Hız: ${car.baseSpeed} | Depo: ${car.fuelCapacity}L</div>
             </div>
-            <button class="car-buy-btn ${isOwned ? 'disabled' : ''}" ${isOwned ? 'disabled' : ''} onclick="buyCar('${car.id}', ${car.price})">
-                ${isOwned ? 'SAHİPSİN' : 'SATIN AL'}
+            <button class="car-buy-btn ${hasCar ? 'disabled' : ''}" ${hasCar ? 'disabled' : ''} onclick="executeCarPurchase('${car.id}', ${car.price})">
+                ${hasCar ? 'SEÇİLEBİLİR' : 'SATIN AL'}
             </button>
         `;
-        listContainer.appendChild(item);
+        galleryContainer.appendChild(card);
     });
 }
 
-window.buyCar = function(carId, price) {
-    if (userState.totalPoints >= price && !userState.ownedCars.includes(carId)) {
-        userState.totalPoints -= price;
-        userState.ownedCars.push(carId);
-        userState.activeCar = carId; // Otomatik seç
-        saveGame();
-        renderGallery();
-    } else {
-        alert("Yetersiz puan veya arabaya zaten sahipsiniz!");
-    }
-};
-
-// ================= GARAJ & SEVİYE ATLATMA =================
-function renderGarage() {
-    const activeCarData = CAR_DATABASE.find(c => c.id === userState.activeCar);
-    const currentLevel = userState.carLevels[activeCarData.id] || 1;
-    const upgradeCost = currentLevel * 50; // Seviye başına maliyet artışı
-
-    document.getElementById('preview-car-name').innerText = activeCarData.name;
-    document.getElementById('preview-car-level').innerText = `Seviye: ${currentLevel}`;
-    
-    const visual = document.getElementById('preview-car-visual');
-    visual.style.backgroundColor = activeCarData.color;
-    
-    // Seviye 2 ve üzeriyse animasyon parlama efektini aç
-    if (currentLevel > 1) {
-        visual.classList.add('level-up-glow');
-    } else {
-        visual.classList.remove('level-up-glow');
-    }
-
-    const upgradeBtn = document.getElementById('upgrade-car-btn');
-    upgradeBtn.innerText = `SEVİYE ATLAT (${upgradeCost} Puan)`;
-}
-
-document.getElementById('upgrade-car-btn').addEventListener('click', () => {
-    const activeCarData = CAR_DATABASE.find(c => c.id === userState.activeCar);
-    const currentLevel = userState.carLevels[activeCarData.id] || 1;
-    const upgradeCost = currentLevel * 50;
-
-    if (userState.totalPoints >= upgradeCost) {
-        userState.totalPoints -= upgradeCost;
-        userState.carLevels[activeCarData.id] = currentLevel + 1;
-        saveGame();
-        renderGarage();
-    } else {
-        alert("Seviye atlamak için yeterli puanınız yok!");
-    }
-});
-
-// ================= OYUN MOTORU (GAMEPLAY) =================
-function initGame() {
-    gameActive = true;
-    score = 0;
-    fuel = 100;
-    currentLane = 1;
-    gameSpeed = 5;
-    spawnTimer = 0;
-    traffic = [];
-    trafficContainer.innerHTML = '';
-    startTime = Date.now();
-
-    // Aktif aracın renk ve seviye tasarımını yükle
-    const activeCarData = CAR_DATABASE.find(c => c.id === userState.activeCar);
-    const currentLevel = userState.carLevels[userState.activeCar] || 1;
-    
-    playerCar.style.backgroundColor = activeCarData.color;
-    playerCar.style.left = lanePositions[currentLane];
-    
-    if (currentLevel > 1) {
-        playerCar.classList.add('level-up-glow');
-    } else {
-        playerCar.classList.remove('level-up-glow');
-    }
-
-    gameLoop();
-}
-
-// Şerit Değiştirme Tetikleyicileri
-function moveLeft() {
-    if (gameActive && currentLane > 0) {
-        currentLane--;
-        playerCar.style.left = lanePositions[currentLane];
-    }
-}
-
-function moveRight() {
-    if (gameActive && currentLane < 2) {
-        currentLane++;
-        playerCar.style.left = lanePositions[currentLane];
-    }
-}
-
-// Kontrol Alanları Ataması
-document.getElementById('left-control-zone').addEventListener('click', moveLeft);
-document.getElementById('right-control-zone').addEventListener('click', moveRight);
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') moveLeft();
-    if (e.key === 'ArrowRight') moveRight();
-});
-
-// Trafik ve Maganda Oluşturma
-function spawnTraffic() {
-    const lane = Math.floor(Math.random() * 3);
-    const isMaganda = Math.random() < 0.35; // %35 şansla Maganda gelir ve benzin taşır!
-
-    const carEl = document.createElement('div');
-    carEl.className = `traffic-car ${isMaganda ? 'maganda-car' : ''}`;
-    carEl.style.left = lanePositions[lane];
-    carEl.style.top = '-110px';
-    
-    if (isMaganda) {
-        carEl.style.backgroundColor = '#ff3333'; // Magandalar kırmızı alev gibi parlar
-        carEl.innerHTML = `<div style="text-align:center; font-size:10px; color:#fff; font-weight:bold; margin-top:40px;">BENZİN</div>`;
-    } else {
-        const colors = ['#34495e', '#7f8c8d', '#16a085', '#2c3e50'];
-        carEl.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
-    }
-
-    trafficContainer.appendChild(carEl);
-    traffic.push({
-        element: carEl,
-        lane: lane,
-        top: -110,
-        isMaganda: isMaganda
-    });
-}
-
-// Ana Oyun Döngüsü
-function gameLoop() {
-    if (!gameActive) return;
-
-    // Süre hesaplama
-    const elapsed = Math.floor((Date.now() - startTime) / 1000);
-    const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
-    const secs = String(elapsed % 60).padStart(2, '0');
-    hudTime.innerText = `SÜRE: ${mins}:${secs}`;
-
-    // Zaman geçtikçe skor artışı ve zorluk artışı
-    spawnTimer++;
-    if (spawnTimer > Math.max(35, 80 - gameSpeed * 3)) {
-        spawnTraffic();
-        spawnTimer = 0;
-        score += 5; // Hayatta kalındıkça düzenli skor ekle
-        hudScore.innerText = `SKOR: ${score}`;
-        gameSpeed += 0.1; // Kademe kademe hızlanma
-    }
-
-    // Benzin Azalması
-    fuel -= 0.08;
-    fuelBar.style.width = `${fuel}%`;
-    if (fuel <= 30) fuelBar.style.backgroundColor = '#e74c3c';
-    else fuelBar.style.backgroundColor = '#f1c40f';
-
-    if (fuel <= 0) {
-        endGame();
+window.executeCarPurchase = function(carId, price) {
+    if (userState.ownedCars.includes(carId)) {
+        userState.activeCar = carId;
+        saveGameData();
+        renderGalleryView();
         return;
     }
 
-    // Çarpışma ve Hareket Kontrolleri
-    const playerRect = playerCar.getBoundingClientRect();
+    if (userState.totalPoints >= price) {
+        userState.totalPoints -= price;
+        userState.ownedCars.push(carId);
+        userState.activeCar = carId;
+        saveGameData();
+        renderGalleryView();
+    } else {
+        alert("İstanbul'un en iyi arabaları için biraz daha puan toplaman lazım!");
+    }
+};
 
-    for (let i = traffic.length - 1; i >= 0; i--) {
-        const tCar = traffic[i];
-        tCar.top += gameSpeed;
-        tCar.element.style.top = `${tCar.top}px`;
+// ================= Dinamik Garaj ve Seviye Yükseltme Gelişmiş Modülü =================
+function renderGarageView() {
+    const currentCar = CAR_DATABASE.find(c => c.id === userState.activeCar);
+    const lvl = userState.carLevels[currentCar.id] || 1;
+    const cost = lvl * 50;
 
-        const tRect = tCar.element.getBoundingClientRect();
+    DOM.preview.name.innerText = `${currentCar.name} (Modifiyeli)`;
+    DOM.preview.level.innerText = `Seviye: ${lvl} / 5 (Maksimum Gelişim)`;
+    DOM.preview.visual.style.backgroundColor = currentCar.color;
 
-        // Kutu Çarpışma Testi
+    // Seviyeye göre görsel efekt derinliğini CSS sınıflarıyla yönetme
+    DOM.preview.visual.className = ''; 
+    if (lvl >= 2) DOM.preview.visual.classList.add('level-up-glow');
+    
+    if (lvl >= 5) {
+        DOM.preview.upgradeBtn.innerText = `MAKSİMUM SEVİYE`;
+        DOM.preview.upgradeBtn.disabled = true;
+    } else {
+        DOM.preview.upgradeBtn.innerText = `SEVİYE ATLAT (+Görsel Efekt) [${cost} Puan]`;
+        DOM.preview.upgradeBtn.disabled = false;
+    }
+}
+
+DOM.preview.upgradeBtn.addEventListener('click', () => {
+    const currentCar = CAR_DATABASE.find(c => c.id === userState.activeCar);
+    const lvl = userState.carLevels[currentCar.id] || 1;
+    const cost = lvl * 50;
+
+    if (lvl < 5 && userState.totalPoints >= cost) {
+        userState.totalPoints -= cost;
+        userState.carLevels[currentCar.id] = lvl + 1;
+        saveGameData();
+        renderGarageView();
+    } else if (lvl >= 5) {
+        alert("Bu araç zaten İstanbul sokaklarının zirvesinde!");
+    } else {
+        alert("Modifiye masrafları için puanın yetersiz!");
+    }
+});
+
+// ================= Gelişmiş Şerit ve Akıcı Fizik Hesaplamaları =================
+function calculateLaneLeft(laneIndex) {
+    // 450px genişliğe göre pikselsel hassas şerit ortalaması
+    const segment = containerWidth / 3;
+    return (segment * laneIndex) + (segment / 2) - 28; 
+}
+
+function processPlayerMovement(direction) {
+    if (!gameEngine.active) return;
+    
+    if (direction === 'left' && gameEngine.currentLane > 0) {
+        gameEngine.currentLane--;
+    } else if (direction === 'right' && gameEngine.currentLane < 2) {
+        gameEngine.currentLane++;
+    }
+    
+    gameEngine.targetLeft = calculateLaneLeft(gameEngine.currentLane);
+}
+
+// ================= Detaylı Trafik ve Yapay Zekalı Maganda Simülasyonu =================
+function generateTrafficUnit() {
+    const targetLane = Math.floor(Math.random() * 3);
+    // %35 şansla benzin taşıyan agresif maganda, %15 şansla makas atan çılgın maganda, %50 normal trafik
+    const spawnRoll = Math.random();
+    
+    let type = 'normal';
+    if (spawnRoll < 0.25) type = 'maganda_fuel';
+    else if (spawnRoll < 0.40) type = 'maganda_agressive';
+
+    const unit = document.createElement('div');
+    unit.className = 'traffic-car';
+    unit.style.top = '-120px';
+    unit.style.left = `${calculateLaneLeft(targetLane)}px`;
+
+    let meta = {
+        element: unit,
+        lane: targetLane,
+        top: -120,
+        type: type,
+        speedModifier: Math.random() * 1.5 - 0.5, // Trafikteki araçların hızları birbirinden farklı olsun
+        laneSwitchCooldown: Math.random() * 120 + 60 // Agresif araçlar için şerit değiştirme zamanlaması
+    };
+
+    if (type === 'maganda_fuel') {
+        unit.classList.add('maganda-car');
+        unit.style.backgroundColor = '#ff3333';
+        unit.innerHTML = `<div style="text-align:center; font-size:10px; color:#fff; font-weight:bold; margin-top:40px;">BENZİN</div>`;
+    } else if (type === 'maganda_agressive') {
+        unit.classList.add('maganda-car');
+        unit.style.backgroundColor = '#d35400';
+        unit.innerHTML = `<div style="text-align:center; font-size:9px; color:#fff; font-weight:bold; margin-top:40px;">MAKASÇI</div>`;
+    } else {
+        const trafficColors = ['#34495e', '#7f8c8d', '#2c3e50', '#16a085', '#bdc3c7'];
+        unit.style.backgroundColor = trafficColors[Math.floor(Math.random() * trafficColors.length)];
+    }
+
+    DOM.trafficContainer.appendChild(unit);
+    trafficLayer.push(meta);
+}
+
+// ================= Gelişmiş Oyun Döngüsü ve Çarpışma Testleri =================
+function runGamePipeline() {
+    if (!gameEngine.active) return;
+
+    // 1. Akıcı İnterpolasyonlu Şerit Değişimi (Yumuşak Geçiş Fiziği)
+    const diff = gameEngine.targetLeft - gameEngine.currentLeft;
+    const currentCarStats = CAR_DATABASE.find(c => c.id === userState.activeCar);
+    
+    // Araçların yol tutuş (handling) değerine göre şerit değiştirme hızı değişir
+    gameEngine.currentLeft += diff * (currentCarStats.handling || 0.15);
+    DOM.player.style.left = `${gameEngine.currentLeft}px`;
+
+    // 2. Zaman ve Hız Skalası Artışı
+    gameEngine.speed = Math.min(gameEngine.maxSpeed, gameEngine.speed + gameEngine.acceleration);
+    gameEngine.timers.spawn++;
+
+    if (gameEngine.timers.spawn >= gameEngine.spawnRate) {
+        generateTrafficUnit();
+        gameEngine.timers.spawn = 0;
+        // Puanlama motoru hayatta kaldıkça işler
+        gameEngine.score += Math.floor(10 * gameEngine.difficultyMultiplier);
+        DOM.hud.score.innerText = `SKOR: ${gameEngine.score}`;
+        
+        // Dinamik olarak zorluğu ve araç sıklığını ayarla
+        if (gameEngine.score % 100 === 0) {
+            gameEngine.difficultyMultiplier += 0.1;
+            gameEngine.spawnRate = Math.max(40, gameEngine.spawnRate - 5);
+        }
+    }
+
+    // 3. Kronometre Hesaplaması
+    const sessionTime = Math.floor((Date.now() - gameEngine.timers.seconds) / 1000);
+    const mm = String(Math.floor(sessionTime / 60)).padStart(2, '0');
+    const ss = String(sessionTime % 60).padStart(2, '0');
+    DOM.hud.time.innerText = `SÜRE: ${mm}:${ss}`;
+
+    // 4. Benzin Tüketim Mekanizması
+    // Seviye arttıkça yakıt verimliliği bir miktar iyileşir
+    const activeLvl = userState.carLevels[userState.activeCar] || 1;
+    const fuelBurnRate = 0.07 - (activeLvl * 0.005);
+    gameEngine.fuel -= Math.max(0.02, fuelBurnRate);
+    DOM.hud.fuelBar.style.width = `${(gameEngine.fuel / gameEngine.maxFuel) * 100}%`;
+
+    if (gameEngine.fuel <= 25) DOM.hud.fuelBar.style.backgroundColor = '#e74c3c';
+    else DOM.hud.fuelBar.style.backgroundColor = '#f1c40f';
+
+    if (gameEngine.fuel <= 0) {
+        terminateGameSession("Benzinin bitti! İstanbul trafiğinde yolda kaldın.");
+        return;
+    }
+
+    // 5. Trafik Hareketi ve Gelişmiş Çarpışma Algoritması
+    const playerBox = DOM.player.getBoundingClientRect();
+
+    for (let i = trafficLayer.length - 1; i >= 0; i--) {
+        const item = trafficLayer[i];
+        
+        // Her aracın kendine has hızı var
+        item.top += (gameEngine.speed + item.speedModifier);
+        item.element.style.top = `${item.top}px`;
+
+        // Makasçı Maganda Yapay Zekası: Oyuncuya yaklaştığında şerit değiştirebilir!
+        if (item.type === 'maganda_agressive') {
+            item.laneSwitchCooldown--;
+            if (item.laneSwitchCooldown <= 0 && item.top < 300 && item.top > 0) {
+                const newLane = Math.max(0, Math.min(2, item.lane + (Math.random() > 0.5 ? 1 : -1)));
+                item.lane = newLane;
+                item.element.style.left = `${calculateLaneLeft(newLane)}px`;
+                item.laneSwitchCooldown = 150; // reset cooldown
+            }
+        }
+
+        const enemyBox = item.element.getBoundingClientRect();
+
+        // Gelişmiş Çarpışma (AABB Overlap) Kontrolü
         if (
-            playerRect.left < tRect.right &&
-            playerRect.right > tRect.left &&
-            playerRect.top < tRect.bottom &&
-            playerRect.bottom > tRect.top
+            playerBox.left < enemyBox.right &&
+            playerBox.right > enemyBox.left &&
+            playerBox.top < enemyBox.bottom &&
+            playerBox.bottom > enemyBox.top
         ) {
-            if (tCar.isMaganda) {
-                // Magandaya çarptın! Benzini aldın ama tehlikeli hamle!
-                fuel = Math.min(100, fuel + 35); // Benzini doldur
-                score += 15; // Ekstra makas/maganda puanı
-                hudScore.innerText = `SKOR: ${score}`;
-                tCar.element.remove();
-                traffic.splice(i, 1);
+            if (item.type === 'maganda_fuel' || item.type === 'maganda_agressive') {
+                // Magandaya arkadan vurdun veya sıkıştırdın -> Benzini aldın!
+                const fuelBonus = item.type === 'maganda_fuel' ? 40 : 15;
+                gameEngine.fuel = Math.min(gameEngine.maxFuel, gameEngine.fuel + fuelBonus);
+                gameEngine.score += 25;
+                DOM.hud.score.innerText = `SKOR: ${gameEngine.score}`;
+                
+                userState.stats.totalFuelCollected++;
+                userState.stats.totalMagandasSmashed++;
+
+                // Efekt yaratıp arabayı kaldır
+                item.element.remove();
+                trafficLayer.splice(i, 1);
                 continue;
             } else {
-                // Normal arabaya çarptın, kaza!
-                endGame();
+                // Normal masum bir vatandaşa çarptın -> Kaza ve Oyun Biter!
+                terminateGameSession("Kaza yaptın! İstanbul trafiğinde makas atmak zordur.");
                 return;
             }
         }
 
-        // Ekrandan çıkan araçları temizle
-        if (tCar.top > window.innerHeight) {
-            tCar.element.remove();
-            traffic.splice(i, 1);
+        // Ekran dışına çıkanları temizleme
+        if (item.top > window.innerHeight) {
+            item.element.remove();
+            trafficLayer.splice(i, 1);
         }
     }
 
-    gameLoopId = requestAnimationFrame(gameLoop);
+    gameEngine.timers.gameLoop = requestAnimationFrame(runGamePipeline);
 }
 
-// Oyunun Bitmesi (Kaza / Benzin Bitmesi)
-function endGame() {
-    gameActive = false;
-    cancelAnimationFrame(gameLoopId);
+// ================= Seans Başlatma ve Bitirme Operasyonları =================
+function initializeGameSession() {
+    const selectedCar = CAR_DATABASE.find(c => c.id === userState.activeCar);
+    const selectedLevel = userState.carLevels[selectedCar.id] || 1;
+
+    // Motor parametrelerini arabaya göre ayarla
+    gameEngine.active = true;
+    gameEngine.score = 0;
+    gameEngine.maxFuel = selectedCar.fuelCapacity || 100;
+    gameEngine.fuel = gameEngine.maxFuel;
+    gameEngine.currentLane = 1;
+    gameEngine.speed = selectedCar.baseSpeed || 5;
+    gameEngine.spawnRate = 85;
+    gameEngine.difficultyMultiplier = 1.0;
+    trafficLayer = [];
     
-    // Kazanılan skoru kalıcı toplam puana aktar ve kaydet
-    userState.totalPoints += score;
-    saveGame();
+    DOM.trafficContainer.innerHTML = '';
+    gameEngine.timers.seconds = Date.now();
+    gameEngine.timers.spawn = 0;
 
-    document.getElementById('final-score').innerText = `Bu Tur Kazanılan Skor: ${score}`;
-    showScreen('gameOver');
+    // Oyuncu görsel yerleşimi ve seviye senkronizasyonu
+    gameEngine.currentLeft = calculateLaneLeft(1);
+    gameEngine.targetLeft = gameEngine.currentLeft;
+    DOM.player.style.left = `${gameEngine.currentLeft}px`;
+    DOM.player.style.backgroundColor = selectedCar.color;
+
+    if (selectedLevel > 1) DOM.player.classList.add('level-up-glow');
+    else DOM.player.classList.remove('level-up-glow');
+
+    DOM.hud.score.innerText = "SKOR: 0";
+    runGamePipeline();
 }
 
-// İlk açılış puan güncellemesi
-updatePointsDisplays();
+function terminateGameSession(reasonMessage) {
+    gameEngine.active = false;
+    cancelAnimationFrame(gameEngine.timers.gameLoop);
+
+    userState.stats.totalGames++;
+    userState.totalPoints += gameEngine.score;
+    
+    if (gameEngine.score > (userState.highScore || 0)) {
+        userState.highScore = gameEngine.score;
+    }
+
+    saveGameData();
+
+    document.getElementById('final-score').innerText = `Bu Tur Kazanılan Puan: ${gameEngine.score}`;
+    switchDisplay('gameOver');
+}
+
+// ================= Global Olay Dinleyicileri (Event Listeners) =================
+document.getElementById('nav-play-btn').addEventListener('click', () => { switchDisplay('gameplay'); initializeGameSession(); });
+document.getElementById('nav-gallery-btn').addEventListener('click', () => { renderGalleryView(); switchDisplay('gallery'); });
+document.getElementById('nav-garage-btn').addEventListener('click', () => { renderGarageView(); switchDisplay('garage'); });
+document.getElementById('back-from-gallery').addEventListener('click', () => switchDisplay('mainMenu'));
+document.getElementById('back-from-garage').addEventListener('click', () => switchDisplay('mainMenu'));
+document.getElementById('menu-game-btn').addEventListener('click', () => switchDisplay('mainMenu'));
+document.getElementById('restart-game-btn').addEventListener('click', () => { switchDisplay('gameplay'); initializeGameSession(); });
+
+// Dokunmatik Kontroller (Sol ve Sağ Alanlar)
+document.getElementById('left-control-zone').addEventListener('click', () => processPlayerMovement('left'));
+document.getElementById('right-control-zone').addEventListener('click', () => processPlayerMovement('right'));
+
+// Klavye Yön Tuşları Entegrasyonu
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') processPlayerMovement('left');
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') processPlayerMovement('right');
+});
+
+// Oyunu İlk Kez Ayağa Kaldır
+loadGameData();
+refreshUIElements();
